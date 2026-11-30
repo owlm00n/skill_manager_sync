@@ -8,14 +8,14 @@ description: >
   覆盖从 Gerrit patch 拉取到本地 git commit 再到 Gerrit push 的完整链路。
   用户说"提交规范"、"Gerrit hook"、"SSH 配置"、"push 到 Gerrit"、"提交格式"、
   "拉patch"、"下载diff"、"gerrit patch"、"更新 patchset"、"amend 到 Gerrit"时触发。
-version: 3.0.0
+version: 3.1.0
 ---
 
 # Gerrit Manager — Gerrit 提交管理
 
 ## 概述
 
-管理 Gerrit 代码提交的完整链路，包含八大功能：
+管理 Gerrit 代码提交的完整链路，包含九大功能：
 
 | # | 功能 | 章节 |
 |---|------|------|
@@ -27,6 +27,7 @@ version: 3.0.0
 | 6 | **更新 Change 决策树** — New / Amend / Chain 三选一 | **功能六** |
 | 7 | **全场景覆盖** — 干净工作区 / chain 更新 / rebase / 跨仓库 / 损坏工作树 / Gerrit 管理命令 | **功能七** |
 | 8 | **Push 前硬门禁 + 自学习机制** — 11 项 checklist + 事故沉淀闭环 | **功能八** |
+| 9 | **Bug 分支生命周期** — ABC 三分支删除触发 + 防遗忘嵌入机制 | 功能九 |
 
 > **格式强制机制**：Gerrit 服务端 `sprd_commit_monitor` 机器人自动对不规范的 commit message 打 -2 拒绝。本 skill 的 hook 在客户端提前校验，确保 push 前格式就符合规范，避免被服务端拒绝。
 >
@@ -430,6 +431,72 @@ ssh -p 29418 <user>@gerrit.unisoc.com gerrit ls-projects | grep <关键词>
 
 ---
 
+## 功能九：Bug 分支生命周期管理
+
+> **为什么需要这一节**：`fix/Bug{id}-desc` 短命分支"合入即删"是分支卫生的基本要求，但 AI 没有跨 session 记忆——纯靠"记得清理"一定会忘。本节把清理动作**嵌入到已有工作流**，让它在 AI 本来就会执行的步骤里自然发生，而不是靠自觉。
+
+### 9.1 ABC 三种删除触发
+
+| 触发 | 条件 | 操作 | 询问用户 |
+|------|------|------|---------|
+| **A** | Gerrit Change 状态 = `MERGED` | 列出该 Change 关联的 `fix/Bug{id}-*` 分支 → 逐个确认删除 | ✅ 必须 |
+| **B** | Bugzilla Bug 状态 = `CLOSED` / `VERIFIED` | 搜索所有已拉取仓库中 `fix/Bug{id}-*` → 逐一确认 | ✅ 必须 |
+| **C** | 用户手动触发（"清理分支" / "删掉那个分支"） | `git branch --list 'fix/*'` → 查 Gerrit / Bugzilla 状态 → 逐项确认 | ✅ 必须 |
+
+**⛔ 绝对禁止自动删除**：三条触发都必须在用户确认后执行。删除分支是**不可逆**操作（重置未合入的本地 commit 会丢改动），AI 永远不替用户做这个决定。即使状态全部满足 §9.4 的"✅ 可删除"，也要先列出清单、给建议、等用户点头。
+
+### 9.2 防遗忘机制：事件驱动嵌入
+
+AA 的记忆只存在于当前 session，换会话即失忆。因此分支清理**不靠自觉**，而是挂到下面这些 AI 本来就会执行的节点上：
+
+| 嵌入点 | 触发频率 | 动作 | 可靠性 |
+|--------|---------|------|--------|
+| **Push 成功后** | 每次 push | 顺带 `git branch --list 'fix/*'`，提示已合入的分支（§9.3 步骤 1-3） | ⭐⭐⭐ 最高 |
+| **打开 Bug 工作区时** | 每次 bug-workspace | 扫描该 Bug 关联的 stale 分支 | ⭐⭐⭐ 高 |
+| **新建分支之前** | 每次 `git checkout -b fix/*` | 列出现有 `fix/*`，提示是否先清理 | ⭐⭐ 中 |
+| **SessionStart hook** | 每次 fixbug 会话 | 若 `branch_audit.py` 已配置，打印待清理分支提醒 | ⭐⭐ 中 |
+
+> 前三项是**文档内嵌入**（写进功能四 Phase 5 与 bug-workspace 流程），无需额外脚本即可生效。第四项依赖 SessionStart hook 扩展（见 §9.5，可选增强）。
+
+### 9.3 分支清理操作步骤
+
+```bash
+# 1. 列出本地所有 fix/ 分支及其最后提交
+git branch --list 'fix/*' -v
+
+# 2. 查询该分支是否已合入 main（本地判断，无需联网）
+git branch --merged main --list 'fix/*'      # 已合入的
+git branch --no-merged main --list 'fix/*'   # 未合入的（保留）
+
+# 3. 查询 Gerrit Change 状态（确认 MERGED / ABANDONED）
+ssh -p 29418 xianjun.zeng@gerrit.unisoc.com \
+    gerrit query "branch:<branch> status:merged" --format JSON | head -20
+
+# 4. 删除分支
+git branch -d <branch>      # 安全删除：仅当已完全合入才成功，未合入会报错拒绝
+git branch -D <branch>      # 强制删除：仅在用户明确确认"放弃未合入改动"后使用
+```
+
+**顺序原则**：先 `-d`（安全的），失败说明有未合入 commit，此时**停下来问用户**是否真要 `-D`，不要直接升级为强制删除。
+
+### 9.4 分支状态速查表
+
+| 分支相对 main | Change 状态 | Bug 状态 | 建议 |
+|---------------|------------|---------|------|
+| 已合入 | `MERGED` | `CLOSED` / `VERIFIED` | ✅ 可删除（仍需用户确认） |
+| 已合入 | `MERGED` | `OPEN` | ⚠️ 暂留（可能还要追加 patchset） |
+| 已合入 | `ABANDONED` | — | 🔶 用户确认后删除 |
+| 未合入 | `NEW` / `REVIEWING` | — | ❌ 保留（改动尚未进主分支） |
+| 未合入 | — | — | ❌ 保留（有本地未推送 commit） |
+
+**核心判据**：只有"分支已合入 main **且** Gerrit Change = MERGED **且** Bug 已关闭"才进入"可删除"区间，三条件缺一不可。其余一律默认保留 + 提示用户。
+
+### 9.5 可选增强：SessionStart hook 分支审计
+
+若希望每次 fixbug 会话开始自动提示待清理分支，可扩展 `C:/Users/xianjun.zeng/.claude/tools/session-hook.py`，在 `start` 分支加入对 `branch_audit.py` 的调用（扫描 `F:\05_Code\*\*` 下各仓库的 `fix/*` 分支，输出已合入但未删除的清单）。**该增强为可选**，未配置时 §9.2 前三项嵌入点仍独立生效。
+
+---
+
 ## 功能一：Commit Message Hook
 
 ### Hook 概述
@@ -722,6 +789,22 @@ git diff --stat <BASE>..HEAD
 git push <remote> HEAD:refs/for/<branch>
 ```
 
+**Push 成功后 → 分支清理检查**（功能九 §9.2 嵌入点 1）：
+
+1. `git branch --list 'fix/*' -v` 列出当前仓库所有 fix/ 分支
+2. `git branch --merged main --list 'fix/*'` 检查哪些已合入 main
+3. 如有已合入的分支（特别是刚 push 的这个），提示用户：
+
+> "以下 fix/ 分支已合入 main，可以删除：
+> - `fix/Bug{id}-desc`（已合入 main，Change: xxx MERGED）
+>
+> 是否删除这些分支？（逐个确认，禁止批量 `-D`）"
+
+4. 用户确认后，用 `git branch -d <branch>`（安全删除）逐个删除
+5. 如果 `-d` 因未合入而失败 → **不要自动升级为 `-D`**，停下反馈："该分支有未合入 main 的 commit，跳过。"
+
+> ⛔ 此步骤是 push 工作流的**自然延续**，不是独立的"记得还要做"事项。每次 push 成功就顺带出这个提示，AI 不需要"记住"——它就在 push 步骤后面。
+
 ## 安装 Hook
 
 ### 方式 A：安装脚本（推荐）
@@ -817,3 +900,4 @@ echo "refs/heads/master 0000000000000000000000000000000000000000 refs/heads/mast
 8. **与 code-puller 互补**：code-puller 拉代码，gerrit-manager 推代码，互不重叠。
 9. **SSH 密钥共用**：内外网 Gerrit 使用同一对 SSH 密钥，只需配置一次。
 10. **自学习是义务**：用户指出任何 Gerrit 操作错误 → 视为 skill 缺口证据 → 按 §8.2 捕获归因，把遗漏场景补进对应章节（见 `references/lessons_learned.md` 模板）。
+11. **分支生命周期是 push 的延续**：push 成功后立即检查是否有可清理的分支（§9.1 触发 A / §9.2 嵌入点 1）。AI 没有记忆，但步骤在 push 流程后面——每次 push 都会顺带执行，不是独立的"记得要做"事项。
