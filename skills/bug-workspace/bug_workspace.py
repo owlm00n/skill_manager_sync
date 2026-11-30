@@ -47,6 +47,9 @@ INVALID_CHARS = r'[<>:"/\\|?*\n\r\t]'
 # 离线模式标记
 OFFLINE_MODE = os.environ.get("OFFLINE_MODE", "0") == "1"
 
+# REST API 超时（秒）— 4 处 timeout=15 硬编码的统一替换
+DEFAULT_TIMEOUT = 120
+
 
 def load_config() -> dict:
     """加载Bugzilla实例配置"""
@@ -430,6 +433,52 @@ def list_log_directory(path: str, config: dict = None) -> dict:
 
 
 # ============================================================
+# 共享工具函数
+# ============================================================
+
+def _fetch_bug_comments(bug_id: str, instance_config: dict, timeout: int = None) -> list:
+    """从 Bugzilla REST API 获取 Bug 的所有评论（共享工具函数）。
+
+    所有需要获取评论的函数（fetch_bug_with_logs, _extract_unc_from_comment0,
+    detect_attachment_type）共享此工具函数，
+    避免 REST API 调用代码在 4 处重复。
+
+    Args:
+        bug_id: Bug ID
+        instance_config: 实例配置（需含 rest_url 和 api_key）
+        timeout: 超时秒数，默认使用 DEFAULT_TIMEOUT
+
+    Returns:
+        评论列表，获取失败返回空列表
+    """
+    rest_url = instance_config.get("rest_url", "")
+    api_key = instance_config.get("api_key", "")
+
+    if not rest_url:
+        return []
+
+    if timeout is None:
+        timeout = DEFAULT_TIMEOUT
+
+    try:
+        import requests
+        params = {"include_fields": "_all"} if not api_key else {"api_key": api_key}
+        resp = requests.get(
+            f"{rest_url}/bug/{bug_id}/comment",
+            params=params,
+            headers={"Accept": "application/json"},
+            timeout=timeout
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        for bc in data.get("bugs", {}).values():
+            return bc.get("comments", [])
+        return []
+    except Exception:
+        return []
+
+
+# ============================================================
 # 组合查询：Bug信息 + 结构化解析 + 日志目录 (merged from bug-logs)
 # ============================================================
 
@@ -461,29 +510,7 @@ def fetch_bug_with_logs(bug_id: str, instance: str = None) -> dict:
         inst_config = {}
 
     # Fetch comments to find structured bug report
-    import requests
-    rest_url = inst_config.get("rest_url", "")
-    api_key = inst_config.get("api_key", "")
-
-    if rest_url:
-        try:
-            params = {"include_fields": "_all"} if not api_key else {"api_key": api_key}
-            comment_resp = requests.get(
-                f"{rest_url}/bug/{bug_id}/comment",
-                params=params,
-                headers={"Accept": "application/json"},
-                timeout=15
-            )
-            comment_resp.raise_for_status()
-            comment_data = comment_resp.json()
-            comments = []
-            for bc in comment_data.get("bugs", {}).values():
-                comments = bc.get("comments", [])
-                break
-        except Exception:
-            comments = []
-    else:
-        comments = []
+    comments = _fetch_bug_comments(bug_id, inst_config) if inst_config.get("rest_url") else []
 
     # Parse structured fields from first comment
     if comments:
@@ -514,67 +541,45 @@ UNISUPPORT_KEYWORDS = ['unisupport', 'uni support', 'UniSupport']
 def _extract_unc_from_comment0(bug_id: str, instance_config: dict) -> str:
     """从 Comment #0 提取 UNC 路径（系统生成的 unisupport 评论）。
 
-    仅提取 Comment #0 中的 UNC 路径，以 'unisupport' 关键词作为辅助信号。
-    通用 UNC 正则: \\\\[\\w.-]+(?:\\\\[^\\s\\[\\]()]+)+
+    使用通用 UNC 正则: \\\\[\\w.-]+(?:\\\\[^\\s\\[\\]()]+)+
+    "unisupport" 关键词仅作为置信度信号，不作为提取门禁。
 
     Returns:
         UNC 路径字符串，未找到返回空字符串。
     """
-    rest_url = instance_config.get("rest_url", "")
-    api_key = instance_config.get("api_key", "")
-
-    if not rest_url:
+    comments = _fetch_bug_comments(bug_id, instance_config)
+    if not comments:
         return ""
 
-    try:
-        import requests
-        params = {"include_fields": "_all"} if not api_key else {"api_key": api_key}
-        resp = requests.get(
-            f"{rest_url}/bug/{bug_id}/comment",
-            params=params,
-            headers={"Accept": "application/json"},
-            timeout=15
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        comments = []
-        for bc in data.get("bugs", {}).values():
-            comments = bc.get("comments", [])
-            break
+    # 仅检查 Comment #0
+    comment0_text = comments[0].get("text", "")
 
-        if not comments:
-            return ""
+    # unisupport 关键词作为置信度信号（不是门禁）
+    has_unisupport = any(kw.lower() in comment0_text.lower() for kw in UNISUPPORT_KEYWORDS)
 
-        # 仅检查 Comment #0
-        comment0_text = comments[0].get("text", "")
+    # 提取 UNC 路径
+    matches = UNC_PATH_RE.findall(comment0_text)
+    for m in matches:
+        # 清理尾部标点
+        m = m.rstrip('.,;:!?）)')
+        # 排除明显不是文件路径的模式（如 registry 路径）
+        if any(x in m.lower() for x in ['hkey_', 'registry', '\\\\warehouse']):
+            continue
+        # 有 unisupport 信号 → 高置信度，直接返回
+        if has_unisupport:
+            return m
+        # 无 unisupport 信号 → 仍然是有效 UNC 路径，返回（不再返回空字符串）
+        if '\\' in m.replace('\\\\', '', 1):
+            return m
 
-        # 辅助信号：unisupport 关键词
-        has_unisupport = any(kw.lower() in comment0_text.lower() for kw in UNISUPPORT_KEYWORDS)
-
-        # 提取 UNC 路径
-        matches = UNC_PATH_RE.findall(comment0_text)
-        for m in matches:
-            # 清理尾部标点
-            m = m.rstrip('.,;:!?）)')
-            # 排除明显不是文件路径的模式（如 registry 路径）
-            if any(x in m.lower() for x in ['hkey_', 'registry', '\\\\warehouse']):
-                continue
-            # 如果有 unisupport 关键词，直接返回第一个匹配
-            if has_unisupport:
-                return m
-            # 否则返回第一个看起来像文件共享的路径
-            if '\\' in m.replace('\\\\', '', 1):
-                return m
-
-        return ""
-
-    except Exception:
-        return ""
+    return ""
 
 
 # ============================================================
 # Bug 附件下载 — 智能识别 + UNC 优先 + rayfile fallback
 # ============================================================
+
+
 
 def detect_attachment_type(bug_id: str, instance: str = None) -> dict:
     """智能检测 Bug 的附件类型。
@@ -588,9 +593,9 @@ def detect_attachment_type(bug_id: str, instance: str = None) -> dict:
     Returns:
         {
             "type": "unc" | "rayfile" | "none",
-            "source_path": str,       # UNC 路径 或 FTP 路径
-            "bug_info": dict,         # Bug 基本信息
-            "instance_config": dict,  # 实例配置（含 FTP 凭证）
+            "source_path": str,              # UNC 路径 或 FTP 路径
+            "bug_info": dict,                # Bug 基本信息
+            "instance_config": dict,         # 实例配置（含 FTP 凭证）
             "error": str or None,
         }
     """
@@ -631,38 +636,20 @@ def detect_attachment_type(bug_id: str, instance: str = None) -> dict:
         if unc_from_comment0:
             result["type"] = "unc"
             result["source_path"] = unc_from_comment0
-            return result
 
         # 检测优先级 2: UNC 路径（结构化评论 [14.Logpath]）
-        structured = bug_data.get("structured_fields", {})
-        if structured.get("has_structured_format"):
-            log_path = structured.get("log_path", "")
-            if log_path and log_path.startswith("\\\\"):
-                result["type"] = "unc"
-                result["source_path"] = log_path
-                return result
+        if result["type"] == "none":
+            structured = bug_data.get("structured_fields", {})
+            if structured.get("has_structured_format"):
+                log_path = structured.get("log_path", "")
+                if log_path and log_path.startswith("\\\\"):
+                    result["type"] = "unc"
+                    result["source_path"] = log_path
 
-        # 检测优先级 3: FTP/rayfile（Comment #0 中 "下载附件:" 模式）
-        import requests
-        rest_url = inst_config.get("rest_url", "")
-        api_key = inst_config.get("api_key", "")
-
-        if rest_url:
-            try:
-                params = {"include_fields": "_all"} if not api_key else {"api_key": api_key}
-                comment_resp = requests.get(
-                    f"{rest_url}/bug/{bug_id}/comment",
-                    params=params,
-                    headers={"Accept": "application/json"},
-                    timeout=15
-                )
-                comment_resp.raise_for_status()
-                comment_data = comment_resp.json()
-                comments = []
-                for bc in comment_data.get("bugs", {}).values():
-                    comments = bc.get("comments", [])
-                    break
-
+        # 检测优先级 3: FTP/rayfile（所有评论中 "下载附件:" 模式）
+        if result["type"] == "none":
+            comments = _fetch_bug_comments(bug_id, inst_config)
+            if comments:
                 # 搜索 "下载附件:" 模式
                 for c in comments:
                     text = c.get("text", "")
@@ -670,22 +657,21 @@ def detect_attachment_type(bug_id: str, instance: str = None) -> dict:
                     if m:
                         result["type"] = "rayfile"
                         result["source_path"] = m.group(1).strip()
-                        return result
+                        break
 
                 # Fallback: 搜索 ftp:// 链接
-                for c in comments:
-                    text = c.get("text", "")
-                    m = re.search(r'(ftp://[^\s)\]]+)', text)
-                    if m:
-                        result["type"] = "rayfile"
-                        result["source_path"] = m.group(1).strip()
-                        return result
+                if result["type"] == "none":
+                    for c in comments:
+                        text = c.get("text", "")
+                        m = re.search(r'(ftp://[^\s)\]]+)', text)
+                        if m:
+                            result["type"] = "rayfile"
+                            result["source_path"] = m.group(1).strip()
+                            break
 
-            except Exception as e:
-                result["error"] = f"Failed to detect attachment type: {e}"
-                return result
+        if result["type"] == "none":
+            result["error"] = "No attachment source found (neither UNC path nor FTP/rayfile link)"
 
-        result["error"] = "No attachment source found (neither UNC path nor FTP/rayfile link)"
         return result
 
     except Exception as e:
@@ -1104,22 +1090,8 @@ def download_bug_attachments(
             result["files_copied"] = dl_result.get("copied", 0)
             result["errors"].extend(dl_result.get("errors", []))
 
-            # UNC 失败时尝试 rayfile fallback
             if not dl_result.get("success") and result["files_copied"] == 0:
-                # 尝试从 Comment #0 提取 FTP 路径作为 fallback
-                inst_config = detection.get("instance_config", {})
-                ftp_fallback = _extract_ftp_from_comment0(bug_id, inst_config)
-                if ftp_fallback:
-                    ftp_result = download_from_rayfile(ftp_fallback, attachment_folder, inst_config)
-                    if ftp_result.get("success"):
-                        result["attachment_type"] = "rayfile"
-                        result["files_copied"] = -1
-                        result["errors"] = []  # fallback 成功，清除 UNC 错误
-                    else:
-                        result["errors"].append(
-                            f"UNC failed, rayfile fallback also failed: {ftp_result.get('error', 'unknown')}")
-                else:
-                    result["errors"].append("UNC download failed, no rayfile fallback available")
+                result["errors"].append("UNC download failed, see errors above for details")
 
         elif detection["type"] == "rayfile":
             inst_config = detection.get("instance_config", {})
@@ -1141,54 +1113,6 @@ def download_bug_attachments(
         result["errors"].append(f"Download error: {e}")
 
     return result
-
-
-def _extract_ftp_from_comment0(bug_id: str, instance_config: dict) -> str:
-    """从 Comment #0 提取 FTP/rayfile 路径（UNC fallback 用）。
-
-    Returns:
-        FTP 路径字符串，未找到返回空字符串。
-    """
-    rest_url = instance_config.get("rest_url", "")
-    api_key = instance_config.get("api_key", "")
-
-    if not rest_url:
-        return ""
-
-    try:
-        import requests
-        params = {"include_fields": "_all"} if not api_key else {"api_key": api_key}
-        resp = requests.get(
-            f"{rest_url}/bug/{bug_id}/comment",
-            params=params,
-            headers={"Accept": "application/json"},
-            timeout=15
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        comments = []
-        for bc in data.get("bugs", {}).values():
-            comments = bc.get("comments", [])
-            break
-
-        if not comments:
-            return ""
-
-        text = comments[0].get("text", "")
-
-        # 搜索 "下载附件:" 模式
-        m = re.search(r'下载附件\s*[：:]\s*(\S+)', text)
-        if m:
-            return m.group(1).strip()
-
-        # Fallback: 搜索 ftp:// 链接
-        m = re.search(r'(ftp://[^\s)\]]+)', text)
-        if m:
-            return m.group(1).strip()
-
-        return ""
-    except Exception:
-        return ""
 
 
 # ============================================================
@@ -1233,8 +1157,8 @@ def guess_workspace_path(bug: dict, routing_key: str = None) -> str:
     判断逻辑：
     - routing_key 显式指定 → 从 workspace_routing 读取 base_path（最高优先级）
     - 客户Bug（SPCSS前缀）→ 优先CQ路径（历史或默认）
-    - Unisoc实例Bug → 优先CQ路径
-    - 其他 → 默认路径
+    - 其他（含 unisoc 实例内部Bug）→ 默认路径
+    - 注意：调用方显式传入 base_path 时以此为准，本函数不会被用于覆盖
     """
     # 显式 routing_key 优先（manual_only routing entries）
     if routing_key:
@@ -1255,8 +1179,8 @@ def guess_workspace_path(bug: dict, routing_key: str = None) -> str:
         alias_str = ""
     instance = bug.get("instance", "")
 
-    # 客户Bug（SPCSS前缀）或 unisoc 实例 → 优先CQ目录
-    if alias_str.startswith("SPCSS") or instance == "unisoc":
+    # 客户Bug（SPCSS前缀）→ 优先CQ目录
+    if alias_str.startswith("SPCSS"):
         # 在历史路径中找第一个包含CQ的路径
         for p in paths:
             norm = os.path.normpath(p)
@@ -1397,14 +1321,9 @@ def generate_workspace(bug: dict, base_path: str = None, routing_key: str = None
     if base_path is None:
         base_path = guess_workspace_path(bug, routing_key=routing_key)
     elif routing_key:
-        # routing_key 显式指定时，使用 routing 配置的 base_path，跳过自动修正
+        # routing_key 显式指定时，使用 routing 配置的 base_path
         base_path = guess_workspace_path(bug, routing_key=routing_key)
-    else:
-        # SPCSS Bug 即使显式传了 base_path，也自动修正到 CQ 子目录
-        # 防止调用方硬编码 E:\08_Bug 绕过 guess_workspace_path 的自动路由
-        inferred = guess_workspace_path(bug)
-        if os.path.normpath(inferred) != os.path.normpath(base_path):
-            base_path = inferred
+    # 如果用户显式传了 base_path，直接使用不覆盖
 
     folder_name = generate_folder_name(bug)
     folder_path = os.path.join(base_path, folder_name)
@@ -1552,13 +1471,15 @@ def save_workspace_paths(paths: list, config_dir: str = None) -> bool:
     paths_file = PATHS_CONFIG if config_dir == SCRIPT_DIR else os.path.join(config_dir, "paths.json")
     os.makedirs(os.path.dirname(paths_file), exist_ok=True)
 
-    # 去重保持顺序
+    # 去重保持顺序（按 normpath 比较）
     seen = set()
     unique = []
     for p in paths:
-        if p and p not in seen:
-            seen.add(p)
-            unique.append(p)
+        if p:
+            norm = os.path.normpath(p)
+            if norm not in seen:
+                seen.add(norm)
+                unique.append(p)
 
     try:
         with open(paths_file, "w", encoding="utf-8") as f:
@@ -1919,11 +1840,7 @@ def generate_workspace_with_download(
         elif routing_key:
             # routing_key 显式指定时，使用 routing 配置的 base_path
             base_path = guess_workspace_path(bug, routing_key=routing_key)
-        else:
-            # SPCSS Bug 即使显式传了 base_path，也自动修正到 CQ 子目录
-            inferred = guess_workspace_path(bug)
-            if os.path.normpath(inferred) != os.path.normpath(base_path):
-                base_path = inferred
+        # 如果用户显式传了 base_path，直接使用不覆盖
 
         # 1. 创建工作区文件夹 (含 Attachements + 快捷方式)
         folder_info = generate_workspace(bug, base_path, routing_key=routing_key)
