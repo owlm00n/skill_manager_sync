@@ -546,7 +546,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     agent_info = next((a for a in detected if a["key"] == agent), None)
                     if agent_info:
                         config_name = f"{agent}_auto"
-                        config_mgr.add_agent_config(config_name, agent, agent_info["skills_dir"].replace("\\", "/"))
+                        # Use portable ~-relative path so config works on any PC after clone
+                        reg = agent_mgr.find_by_key(agent)
+                        skills_rel = reg["skills"] if reg else f".{agent}/skills"
+                        skills_rel = skills_rel.replace("\\", "/")
+                        config_mgr.add_agent_config(config_name, agent, f"~/{skills_rel}")
                     else:
                         self._json({"error": "agent not found"}, 404)
                         return

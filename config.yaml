@@ -49,22 +49,27 @@ presets:
 agents:
   claude_code_global:
     tool: claude_code
-    path: "C:/Users/xianjun.zeng/.claude/skills"
+    path: "~/.claude/skills"
     active_presets: ["universal", "debug-toolkit", "protocol", "bug-full", "cc-management", "slides", "knowledge"]
 
   qoder_auto:
     tool: qoder
-    path: "C:/Users/xianjun.zeng/.qoder/skills"
+    path: "~/.qoder/skills"
     active_presets: ["universal", "debug-toolkit", "protocol"]
 
   hermes_auto:
     tool: hermes
-    path: "C:/Users/xianjun.zeng/.hermes/skills"
+    path: "~/.hermes/skills"
     active_presets: []
+
+  workbuddy_auto:
+    tool: workbuddy
+    path: "~/.workbuddy/skills"
+    active_presets: ["universal", "debug-toolkit", "protocol", "bug-full", "slides", "knowledge"]
 
   trae_cn_auto:
     tool: trae_cn
-    path: "C:/Users/xianjun.zeng/.trae-cn/skills"
+    path: "~/.trae-cn/skills"
     active_presets: ["universal", "debug-toolkit"]
 
   # 项目级（按需取消注释）
@@ -76,7 +81,7 @@ agents:
   # 其他工具（按需取消注释）
   # cursor_global:
   #   tool: cursor
-  #   path: "C:/Users/xianjun.zeng/.cursor/skills"
+  #   path: "~/.cursor/skills"
   #   active_presets: ["universal"]
 
 # ── Skill 分组标签 ─────────────────────────

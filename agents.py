@@ -25,6 +25,7 @@ class AgentManager:
         {"key": "cc_switch", "label": "CC Switch", "detect": ".cc-switch", "skills": ".cc-switch/skills"},
         {"key": "skills_mgr", "label": "Skills Manager", "detect": ".skills-manager", "skills": ".skills-manager/skills"},
         {"key": "hermes", "label": "Hermes", "detect": ".hermes", "skills": ".hermes/skills"},
+        {"key": "workbuddy", "label": "WorkBuddy", "detect": ".workbuddy", "skills": ".workbuddy/skills"},
         {"key": "droid", "label": "Droid", "detect": ".factory", "skills": ".factory/skills"},
     ]
 
