@@ -73,6 +73,27 @@ def create_link(src, target, mode="junction"):
             return False
 
 
+def remove_skill_target(target):
+    """Remove a skill dir safely: junctions/symlinks need os.rmdir, not rmtree.
+
+    shutil.rmtree() on a Windows junction/symlink silently fails with
+    ignore_errors=True, leaving a stale link behind. Detect reparse points
+    via st_file_attributes and use os.rmdir for those.
+    """
+    if not (target.exists() or target.is_symlink()):
+        return
+    try:
+        attrs = os.lstat(str(target))
+        is_reparse = bool(getattr(attrs, "st_file_attributes", 0) & 0x400) or target.is_symlink()
+        if is_reparse:
+            os.rmdir(str(target))
+        else:
+            shutil.rmtree(str(target), ignore_errors=True)
+    except Exception:
+        # Fallback: if os.rmdir failed, try rmtree as last resort
+        shutil.rmtree(str(target), ignore_errors=True)
+
+
 # ── HTTP Handler ──────────────────────────────────────
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -469,20 +490,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 target = skills_dir / skill_name
                 src = SKILLS_DIR / skill_name
                 if target.exists() or target.is_symlink():
-                    # Remove
-                    if target.is_symlink() or target.is_dir():
-                        shutil.rmtree(str(target), ignore_errors=True)
+                    # Remove (handles junction/symlink correctly via os.rmdir)
+                    remove_skill_target(target)
                     self._json({"ok": True, "action": "removed"})
                 else:
-                    # Install - try symlink, fallback to copy
+                    # Install - respect default_mode, same as /api/workspace/global/add
                     if not src.exists():
                         self._json({"ok": False, "error": "skill not in central repo"}, 404)
                         return
-                    try:
-                        os.symlink(str(src), str(target))
-                    except (OSError, NotImplementedError):
-                        shutil.copytree(str(src), str(target))
-                    self._json({"ok": True, "action": "installed"})
+                    sync_mode = config_mgr.load().get("default_mode", "junction")
+                    if sync_mode in ("symlink", "junction"):
+                        if create_link(src, target, sync_mode):
+                            self._json({"ok": True, "action": "installed", "mode": sync_mode})
+                            return
+                    # Fallback to copy
+                    shutil.copytree(str(src), str(target))
+                    self._json({"ok": True, "action": "installed", "mode": "copy"})
                 return
 
             # Tags management
@@ -703,17 +726,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             results = []
             for sn in skill_names:
                 target = HOME / agent["skills"] / sn
-                if target.exists() or target.is_symlink():
-                    # Check if it's a junction (Windows reparse point)
-                    try:
-                        attrs = os.lstat(str(target))
-                        is_junction = bool(attrs.st_file_attributes & 0x400) if hasattr(attrs, 'st_file_attributes') else False
-                        if is_junction:
-                            os.rmdir(str(target))  # os.rmdir works on junctions
-                        else:
-                            shutil.rmtree(str(target), ignore_errors=True)
-                    except Exception:
-                        shutil.rmtree(str(target), ignore_errors=True)
+                remove_skill_target(target)
                 results.append({"name": sn, "ok": True})
             self._json({"ok": True, "results": results})
             return

@@ -358,7 +358,7 @@ async function confirmSyncMode(mode) {
 }
 
 /* ── Scan & Import ─────────────────────────────── */
-let LIB_SCAN_PATH = 'D:\\06_Project';
+let LIB_SCAN_PATH = localStorage.getItem('lib_scan_path') || '';
 let LIB_SCAN_DEPTH = 3;
 let LIB_SCAN_RESULTS = null;
 
@@ -366,7 +366,7 @@ function scanImportModal() {
   openModal(`<h3 class="text-lg font-bold text-slate-800 dark:text-white mb-4">Scan & Import Skills</h3>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">Scan a directory for agent workspaces and import unique skills into the central library.</p>
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Scan Path</label>
-    <input id="libScanPath" value="${esc(LIB_SCAN_PATH)}" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
+    <input id="libScanPath" value="${esc(LIB_SCAN_PATH)}" placeholder="输入你的项目根目录" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Depth</label>
     <select id="libScanDepth" class="input-modern w-full px-3 py-2.5 rounded-xl text-sm mb-4">
       <option value="2" ${LIB_SCAN_DEPTH == 2 ? 'selected' : ''}>2</option>
@@ -407,6 +407,7 @@ function renderLibScanResults() {
 
 async function doLibScan() {
   LIB_SCAN_PATH = document.getElementById('libScanPath').value;
+  localStorage.setItem('lib_scan_path', LIB_SCAN_PATH);
   LIB_SCAN_DEPTH = document.getElementById('libScanDepth').value;
   showToast('Scanning...');
   LIB_SCAN_RESULTS = await api('/api/workspace/scan', { method: 'POST', body: JSON.stringify({ path: LIB_SCAN_PATH, max_depth: parseInt(LIB_SCAN_DEPTH) }) });
@@ -416,6 +417,7 @@ async function doLibScan() {
 
 async function doLibScanImport() {
   LIB_SCAN_PATH = document.getElementById('libScanPath').value;
+  localStorage.setItem('lib_scan_path', LIB_SCAN_PATH);
   LIB_SCAN_DEPTH = document.getElementById('libScanDepth').value;
   showToast('Scanning and importing...');
   LIB_SCAN_RESULTS = await api('/api/workspace/scan', { method: 'POST', body: JSON.stringify({ path: LIB_SCAN_PATH, max_depth: parseInt(LIB_SCAN_DEPTH) }) });
@@ -437,7 +439,7 @@ async function doLibScanImport() {
 }
 
 /* ── Reverse Sync Modal ────────────────────── */
-let RS_PROJECT_PATH = localStorage.getItem('rs_project_path') || 'D:\\06_Project';
+let RS_PROJECT_PATH = localStorage.getItem('rs_project_path') || '';
 let RS_PROJECT_DEPTH = parseInt(localStorage.getItem('rs_project_depth') || '2');
 
 async function reverseSyncModal() {
@@ -446,7 +448,7 @@ async function reverseSyncModal() {
     <div class="space-y-3 mb-4">
       <div>
         <label class="block text-xs font-semibold text-slate-500 mb-1">Project Scan Path</label>
-        <input id="rsProjectPath" value="${esc(RS_PROJECT_PATH)}" class="input-modern w-full px-3 py-2 rounded-lg text-sm font-mono">
+        <input id="rsProjectPath" value="${esc(RS_PROJECT_PATH)}" placeholder="输入你的项目根目录" class="input-modern w-full px-3 py-2 rounded-lg text-sm font-mono">
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-500 mb-1">Project Scan Depth</label>

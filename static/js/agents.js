@@ -48,7 +48,7 @@ function renderAgents() {
     <div class="flex flex-wrap gap-3 items-end mb-4">
       <div class="flex-1 min-w-[200px]">
         <label class="block text-xs font-semibold text-slate-500 mb-1">Path</label>
-        <input id="scanPath" value="D:\\06_Project" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono">
+        <input id="scanPath" value="${esc(localStorage.getItem('scan_path') || '')}" placeholder="输入你的项目根目录" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono">
       </div>
       <div class="w-28">
         <label class="block text-xs font-semibold text-slate-500 mb-1">Depth</label>
@@ -69,6 +69,7 @@ function renderAgents() {
 
 async function doScan() {
   const path = document.getElementById('scanPath').value;
+  localStorage.setItem('scan_path', path);
   const depth = document.getElementById('scanDepth').value;
   document.getElementById('scanResults').classList.remove('hidden');
   document.getElementById('scanOutput').textContent = 'Scanning...';
@@ -78,6 +79,7 @@ async function doScan() {
 
 async function doScanImport() {
   const path = document.getElementById('scanPath').value;
+  localStorage.setItem('scan_path', path);
   const depth = document.getElementById('scanDepth').value;
   document.getElementById('scanResults').classList.remove('hidden');
   document.getElementById('scanOutput').textContent = 'Scanning and importing...';

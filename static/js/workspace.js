@@ -297,7 +297,7 @@ async function doAddSkills() {
 
 /* ── Project Workspace ───────────────────────── */
 let PWS_SETTINGS = JSON.parse(localStorage.getItem('pws_settings') || '{}');
-let PWS_PATH = PWS_SETTINGS.path || 'D:\\06_Project';
+let PWS_PATH = PWS_SETTINGS.path || '';
 let PWS_DEPTH = PWS_SETTINGS.depth || 3;
 let PWS_RESULTS = null;
 let PWS_SELECTED_WS = null; // Selected workspace for detailed view
@@ -511,7 +511,7 @@ async function scanPWSWorkspace(index) {
 function pwsSettingsModal() {
 	openModal(`<h3 class="text-lg font-bold text-slate-800 dark:text-white mb-4">Project Workspace Settings</h3>
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Auto-detect Scan Path</label>
-    <input id="pwsSettingsPath" value="${esc(PWS_PATH)}" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
+    <input id="pwsSettingsPath" value="${esc(PWS_PATH)}" placeholder="输入你的项目根目录" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Auto-detect Depth</label>
     <select id="pwsSettingsDepth" class="input-modern w-full px-3 py-2.5 rounded-xl text-sm mb-4">
       <option value="2" ${PWS_DEPTH == 2 ? 'selected' : ''}>2</option>
@@ -527,7 +527,7 @@ function pwsSettingsModal() {
 }
 
 function savePWSSettings() {
-	PWS_PATH = document.getElementById('pwsSettingsPath').value.trim() || 'D:\\06_Project';
+	PWS_PATH = document.getElementById('pwsSettingsPath').value.trim();
 	PWS_DEPTH = parseInt(document.getElementById('pwsSettingsDepth').value) || 3;
 	localStorage.setItem('pws_settings', JSON.stringify({ path: PWS_PATH, depth: PWS_DEPTH }));
 	closeModal();
@@ -581,7 +581,7 @@ async function importAllUniqueSkills(projectPath) {
 function addWorkspaceModal() {
 	openModal(`<h3 class="text-lg font-bold text-slate-800 dark:text-white mb-4">Add Workspace</h3>
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Workspace Path</label>
-    <input id="wsPath" placeholder="D:\\06_Project\\my-project" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
+    <input id="wsPath" placeholder="输入项目路径，如 D:\\Projects\\my-project" class="input-modern w-full px-4 py-2.5 rounded-xl text-sm font-mono mb-3">
     <label class="block text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">Scan Depth</label>
     <select id="wsDepth" class="input-modern w-full px-3 py-2.5 rounded-xl text-sm mb-4">
       <option value="1">1 (only this directory)</option>
