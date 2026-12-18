@@ -31,7 +31,7 @@ presets:
   # CC 专属管理工具
   cc-management:
     description: "Claude Code 管理工具（仅 CC）"
-    skills: ["skill-manager", "session-manager", "hook-manager", "memory-manager", "permission-manager", "cc-hub", "jsonl2md"]
+    skills: ["skill-manager", "session-manager", "hook-manager", "memory-manager", "permission-manager", "cc-hub", "jsonl2md", "memory-sync"]
 
   # PPT/幻灯片
   slides:
@@ -41,7 +41,7 @@ presets:
   # 知识库/外部集成
   knowledge:
     description: "知识库与外部集成"
-    skills: ["aifoundry-kb", "apply-comments", "grill-me", "ragflow-kb-audit", "ragflow-doc-advisor", "bug-retro"]
+    skills: ["aifoundry-kb", "apply-comments", "grill-me", "ragflow-kb-audit", "bug-retro"]
 
 # ── Agent 目标配置 ─────────────────────────
 # skills 字段为额外过滤器：["*"] 或不填 = 接收 active_presets 的全部 skill
