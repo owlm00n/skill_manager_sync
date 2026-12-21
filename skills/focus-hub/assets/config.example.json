@@ -1,0 +1,24 @@
+{
+  "title": "Focus Hub",
+  "port": 8778,
+  "library_root": "",
+  "theme_order": [],
+  "featured": [
+    {
+      "relpath": "",
+      "name": "示例文档",
+      "desc": "置顶速览卡描述"
+    }
+  ],
+  "cards": {
+    "dirs": [
+      { "icon": "🛠", "name": "示例目录", "path": "D:\\example\\dir", "desc": "点击打开资源管理器" }
+    ],
+    "urls": [
+      { "icon": "🌐", "name": "示例服务", "url": "http://127.0.0.1:80", "desc": "点击打开浏览器" }
+    ],
+    "ssh": [
+      { "icon": "🖥", "name": "示例服务器", "command": "ssh user@10.0.0.1", "desc": "一键复制 SSH 命令" }
+    ]
+  }
+}
