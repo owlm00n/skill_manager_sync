@@ -523,12 +523,16 @@ class FocusHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _resolve(self, relpath):
-        root = Path(CONFIG["library_root"]).resolve()
-        target = (root / relpath).resolve()
-        # confine to library root
-        if not str(target).startswith(str(root)):
+        # Lexical normalization only — do NOT follow junctions/symlinks.
+        # _hub_library is a tree of `mklink /J` junctions pointing outside
+        # the library root; Path.resolve() would rewrite them to their real
+        # targets and fail the confinement check below.
+        root = os.path.abspath(CONFIG["library_root"])
+        target = os.path.abspath(os.path.join(root, relpath.replace("/", os.sep)))
+        # confine to library root (also blocks ../ traversal via abspath collapse)
+        if target != root and not target.startswith(root + os.sep):
             return None
-        return target
+        return Path(target)
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
