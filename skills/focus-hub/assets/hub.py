@@ -587,7 +587,17 @@ class FocusHandler(http.server.BaseHTTPRequestHandler):
                 rel = q.get("relpath", [""])[0]
                 target = self._resolve(rel)
                 if target and target.exists():
-                    open_path(target)
+                    # Open the document from its *real* source path (follow the
+                    # junction), so the document's own relative links (`../NN_xxx/`)
+                    # resolve against its canonical home directory. If we open the
+                    # junction path directly, relative links inside the doc resolve
+                    # against the junction tree (e.g. `_hub_library/运维部署/../…`),
+                    # where sibling reports are not junctioned and the links break.
+                    try:
+                        real = target.resolve()
+                    except Exception:
+                        real = target
+                    open_path(real)
                     return self._json({"ok": True})
             return self._json({"error": "bad open request"}, 400)
 
