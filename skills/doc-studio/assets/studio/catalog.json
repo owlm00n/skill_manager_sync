@@ -1,0 +1,80 @@
+{
+  "categories": [
+    {
+      "id": "learning",
+      "name": "学习 / 教程 / 原理",
+      "short": "学习",
+      "format": "Markdown",
+      "format_key": "md",
+      "description": "渐进式建立直觉、概念和因果链，适合教材模式与深度讲解。",
+      "profiles": [
+        "style-learning.md"
+      ],
+      "sample": "samples/learning.md",
+      "sample_type": "markdown"
+    },
+    {
+      "id": "blog",
+      "name": "博客 / 个人笔记",
+      "short": "博客",
+      "format": "Markdown",
+      "format_key": "md",
+      "description": "保留个人风格，问题导向、低仪式感，适合持续修订。",
+      "profiles": [
+        "style-blog-notes.md"
+      ],
+      "sample": "samples/blog.md",
+      "sample_type": "markdown"
+    },
+    {
+      "id": "analysis",
+      "name": "分析 / 复盘 / 项目",
+      "short": "分析",
+      "format": "Markdown",
+      "format_key": "md",
+      "description": "结论与证据优先，强调不确定性、行动项和决策记录。",
+      "profiles": [
+        "style-analysis-project.md"
+      ],
+      "sample": "samples/analysis.md",
+      "sample_type": "markdown"
+    },
+    {
+      "id": "maintenance",
+      "name": "维测 / 维护 / 参考",
+      "short": "维测",
+      "format": "HTML",
+      "format_key": "html",
+      "description": "任务优先、可扫读、可验证，HTML 是权威源文件。",
+      "profiles": [
+        "style-maintenance-reference.md"
+      ],
+      "sample": "samples/maintenance.html",
+      "sample_type": "html"
+    },
+    {
+      "id": "formal",
+      "name": "正式交付 / 汇报",
+      "short": "交付",
+      "format": "DOCX / PDF / PPTX",
+      "format_key": "formal",
+      "description": "面向受众和媒介，重视排版、信息层级与最终呈现。",
+      "profiles": [
+        "style-formal-delivery.md"
+      ],
+      "sample": "samples/formal.html",
+      "sample_type": "html"
+    },
+    {
+      "id": "category-6",
+      "name": "维测 / 操作 / 调试",
+      "short": "维测 / 操作 ",
+      "format": "HTML",
+      "format_key": "html",
+      "description": "维测手册，操作步骤",
+      "profiles": [
+        "style-category-6-001.md"
+      ]
+    }
+  ]
+}

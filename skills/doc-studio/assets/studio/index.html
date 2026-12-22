@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doc Studio · 文档风格管理台</title>
+  <script>
+    if (localStorage.theme === "light") {
+      document.documentElement.classList.remove("dark");
+      document.addEventListener("DOMContentLoaded", () => document.body.classList.add("light"));
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+    <span class="blob blob-c"></span>
+  </div>
+
+  <div class="shell">
+    <aside class="sidebar glass-panel">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M6 3h9l4 4v14H6z"></path><path d="M14 3v5h5"></path><path d="M9 12h7M9 16h7"></path>
+          </svg>
+        </div>
+        <div><strong>Doc Studio</strong><span>文档风格管理台</span></div>
+      </div>
+
+      <label class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+        <input id="search" type="search" placeholder="搜索类别或风格…" autocomplete="off">
+      </label>
+
+      <div class="nav-label"><span>文档类别</span><button id="add-category" class="mini-icon" type="button" title="新增类别" aria-label="新增类别"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"></path></svg></button></div>
+      <nav id="category-list" class="category-list" aria-label="文档类别"></nav>
+
+      <div class="sidebar-footer">
+        <div class="local-status"><span class="status-dot"></span> Local · Offline</div>
+        <button id="theme-toggle" class="icon-button" type="button" title="切换主题" aria-label="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.5A7 7 0 0 1 12 3Z"></path></svg>
+        </button>
+      </div>
+    </aside>
+
+    <section class="main-area">
+      <header class="page-header">
+        <div>
+          <div class="eyebrow">DOCUMENT STYLE LIBRARY</div>
+          <h1>让文档风格看得见</h1>
+          <p>规则、预览、档案和示例学习都在同一条本地工作流里。</p>
+        </div>
+        <div class="header-actions">
+          <button id="import-button" class="primary-button compact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"></path><path d="M5 14v6h14v-6"></path></svg>导入学习</button>
+          <button id="open-folder" class="secondary-button compact" type="button" title="打开 references 目录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"></path></svg>目录</button>
+          <button id="refresh-button" class="secondary-button compact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 6v5h-5"></path><path d="M19 11a7 7 0 1 0-1 6"></path></svg>刷新</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <section class="profile-rail glass-panel" aria-label="风格列表">
+          <div class="rail-heading">
+            <span>风格档案 <span id="profile-count" class="count-badge">0</span></span>
+            <div class="rail-actions">
+              <button id="add-profile" class="mini-icon" type="button" title="新增档案" aria-label="新增档案"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"></path></svg></button>
+              <button id="edit-profile" class="mini-icon" type="button" title="编辑当前档案" aria-label="编辑当前档案"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m14 5 5 5M4 20l4-1 11-11a2.8 2.8 0 0 0-4-4L4 15z"></path></svg></button>
+            </div>
+          </div>
+          <div id="profile-list" class="profile-list"></div>
+        </section>
+
+        <main class="preview-panel glass-panel">
+          <div class="preview-header">
+            <div>
+              <div id="profile-format" class="format-badge">Markdown</div>
+              <h2 id="profile-title">加载中…</h2>
+              <p id="profile-description">正在读取本地风格资源。</p>
+            </div>
+            <div class="profile-header-actions">
+              <button id="open-current" class="secondary-button compact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"></path><path d="M18 13v6H5V6h6"></path></svg>打开本地</button>
+              <button id="copy-source" class="secondary-button compact" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V4H4v12h4"></path></svg>复制源文件</button>
+            </div>
+          </div>
+
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="preview" role="tab" aria-selected="true">风格预览</button>
+            <button class="tab" data-tab="rules" role="tab" aria-selected="false">规则编辑</button>
+            <button class="tab" data-tab="source" role="tab" aria-selected="false">源文件</button>
+          </div>
+
+          <div class="tab-content">
+            <section id="tab-preview" class="tab-pane active" role="tabpanel">
+              <div class="preview-toolbar">
+                <span id="preview-status">预览已与本地规则同步</span>
+                <div class="preview-toolbar-actions"><span id="sample-kind" class="subtle-badge">Markdown</span><button id="discard-drafts" class="text-button" type="button" hidden>丢弃草稿</button></div>
+              </div>
+              <div id="preview-warning" class="inline-warning" hidden></div>
+              <details id="visual-controls" class="visual-controls">
+                <summary>可视化预览控制 <span>修改后立即生成草稿预览，保存后写回规则</span></summary>
+                <div class="control-grid">
+                  <label>布局<select id="control-layout" data-control="layout"><option value="article">文章</option><option value="focused">窄栏阅读</option><option value="dashboard">结论 + 证据</option><option value="paper">正式纸张</option><option value="maintenance">维测手册</option></select></label>
+                  <label>密度<select id="control-density" data-control="density"><option value="compact">紧凑</option><option value="comfortable">舒适</option><option value="spacious">宽松</option></select></label>
+                  <label>标题样式<select id="control-heading" data-control="heading_style"><option value="plain">无分隔线</option><option value="underlined">下划线</option><option value="numbered">自动编号</option></select></label>
+                  <label>强调色<input id="control-accent" type="color" value="#667eea"></label>
+                </div>
+                <div id="preview-toggles" class="toggle-grid"></div>
+                <div id="control-error" class="inline-warning" hidden></div>
+              </details>
+              <iframe id="preview-frame" title="文档风格预览" sandbox="allow-same-origin"></iframe>
+            </section>
+
+            <section id="tab-rules" class="tab-pane" role="tabpanel">
+              <div class="rules-intro">
+                <div><strong>规则直接写回本地 Markdown</strong><span>“预览控制 / 样例文本”驱动可视化预览；其他章节是 AI 语义规则。编辑即生成草稿，保存后原子写回。</span></div>
+              </div>
+              <div id="rules-list" class="rules-list"></div>
+            </section>
+
+            <section id="tab-source" class="tab-pane" role="tabpanel">
+              <pre id="source-view" class="source-view"></pre>
+            </section>
+          </div>
+        </main>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="category-dialog" class="studio-dialog">
+    <form id="category-form">
+      <div class="dialog-head"><div><span class="eyebrow">CATEGORY</span><h3 id="category-dialog-title">新增类别</h3></div><button class="mini-icon" data-close-dialog type="button" aria-label="关闭">×</button></div>
+      <input id="category-id" type="hidden">
+      <label class="field">类别名称<input id="category-name" required maxlength="80" placeholder="例如：学习 / 教程"></label>
+      <label class="field">类别说明<textarea id="category-description" required maxlength="500" rows="3" placeholder="这个类别默认生成什么文档？"></textarea></label>
+      <label class="field">权威格式<select id="category-format"><option value="md">Markdown</option><option value="html">HTML</option><option value="formal">DOCX / PDF / PPTX</option></select></label>
+      <div class="dialog-actions"><button class="secondary-button" data-close-dialog type="button">取消</button><button id="category-submit" class="primary-button" type="submit">保存类别</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="profile-dialog" class="studio-dialog">
+    <form id="profile-form">
+      <div class="dialog-head"><div><span class="eyebrow">STYLE PROFILE</span><h3 id="profile-dialog-title">新增风格档案</h3></div><button class="mini-icon" data-close-dialog type="button" aria-label="关闭">×</button></div>
+      <input id="profile-old-file" type="hidden">
+      <label class="field">档案名称<input id="profile-name" required maxlength="120" placeholder="例如：原理教程"></label>
+      <label class="field">档案说明<textarea id="profile-dialog-description" required maxlength="500" rows="3" placeholder="这个风格档案适用于什么场景？"></textarea></label>
+      <label class="field">文件名标识<input id="profile-filename" pattern="[a-z0-9][a-z0-9\-]*\.md" placeholder="留空自动生成，例如 style-custom.md"><span class="field-hint">只能使用小写字母、数字和连字符。</span></label>
+      <div class="dialog-actions"><button class="secondary-button" data-close-dialog type="button">取消</button><button id="profile-submit" class="primary-button" type="submit">保存档案</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="studio-dialog small-dialog">
+    <div class="dialog-head"><div><span class="eyebrow">CONFIRM</span><h3 id="confirm-title">确认操作</h3></div><button class="mini-icon" data-close-dialog type="button" aria-label="关闭">×</button></div>
+    <p id="confirm-message" class="confirm-message"></p>
+    <div class="dialog-actions"><button class="secondary-button" data-close-dialog type="button">取消</button><button id="confirm-button" class="danger-button" type="button">确认</button></div>
+  </dialog>
+
+  <dialog id="import-dialog" class="studio-dialog import-dialog">
+    <div class="dialog-head"><div><span class="eyebrow">LEARN FROM DOCUMENT</span><h3>导入文档，提炼风格规则</h3><p>本地结构分析，不调用外部模型；只有你确认的规则才会写入档案。</p></div><button class="mini-icon" data-close-dialog type="button" aria-label="关闭">×</button></div>
+    <div class="import-grid">
+      <div class="import-source">
+        <div id="import-dropzone" class="dropzone" role="button" tabindex="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M5 15v5h14v-5"></path></svg>
+          <strong>拖入或选择文档</strong><span>Markdown / HTML / TXT，最大 2 MB</span><span id="import-source-name" class="source-name"></span>
+        </div>
+        <input id="import-file" type="file" accept=".md,.markdown,.html,.htm,.txt" hidden>
+        <label class="field">或粘贴正文<textarea id="import-text" rows="8" placeholder="把参考文档粘贴到这里。"></textarea></label>
+        <label class="field">你欣赏的优秀点<input id="import-focus" placeholder="例如：层次渐进、直觉先于定义、因果链、FAQ"></label>
+        <div class="import-targets">
+          <label class="field">目标类别<select id="import-category"></select></label>
+          <label class="field">目标档案<select id="import-profile"></select></label>
+        </div>
+        <button id="analyze-import" class="primary-button full-width" type="button">提炼候选规则</button>
+      </div>
+      <div class="import-results-panel">
+        <div id="import-summary" class="import-summary"></div>
+        <div id="import-results" class="import-results"><div class="empty-state">导入文档后，这里会出现带证据的候选规则。</div></div>
+        <button id="apply-import" class="primary-button full-width" type="button">确认导入所选规则</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

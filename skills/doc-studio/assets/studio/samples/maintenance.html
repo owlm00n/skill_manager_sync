@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PD PHY 位速率排查手册</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --surface:#fff; --text:#1f2937; --muted:#64748b; --border:#d8dee8; --accent:#2457d6; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif; }
+    .page { max-width:920px; margin:32px auto; padding:0 20px; }
+    .meta,.card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin:16px 0; }
+    .meta { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+    .meta span { display:block; color:var(--muted); font-size:12px; }
+    h1 { margin:0 0 8px; font-size:28px; }
+    h2 { margin-top:32px; font-size:19px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+    .warning { background:#fff7e6; border-left:4px solid #d99a00; }
+    .success { background:#eaf7ef; border-left:4px solid #2f855a; }
+    table { width:100%; border-collapse:collapse; background:#fff; }
+    th,td { padding:10px; border:1px solid var(--border); text-align:left; }
+    th { background:#eef2f8; }
+    code { background:#eef2f8; padding:2px 5px; border-radius:4px; }
+    @media(max-width:640px){ .meta{grid-template-columns:1fr;} }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1>PD PHY 位速率排查手册</h1>
+    <p>用于定位 TEST.PD.PHY.ALL.1#2 位速率漂移失败，适用于 UMS9360 / UMP9360 平台。</p>
+    <div class="meta">
+      <div><span>适用对象</span>软件 / 测试 / 硬件</div>
+      <div><span>文档类型</span>排障手册</div>
+      <div><span>更新日期</span>2026-12-22</div>
+    </div>
+
+    <h2>前置条件</h2>
+    <ul>
+      <li>已获取 LeCroy 原始报告。</li>
+      <li>确认设备基线版本与 PMIC 型号。</li>
+      <li>准备内核日志和复现步骤。</li>
+    </ul>
+
+    <h2>风险与注意事项</h2>
+    <div class="card warning">修改时钟配置前确认是否影响 PD 协商与认证结果；不要直接写入未验证的寄存器值。</div>
+
+    <h2>操作步骤</h2>
+    <ol>
+      <li>执行 <code>adb shell dmesg</code>，筛选 PD TX 错误。</li>
+      <li>对比 #1、#2、#3 子项结果，确认是否“平均准、短时抖”。</li>
+      <li>检查 PMIC 时钟模式与 efuse 校准路径。</li>
+      <li>硬件测量 BMC 位流周期抖动。</li>
+    </ol>
+
+    <h2>验证结果</h2>
+    <div class="card success">连续执行至少 10 次 TEST.PD.PHY.ALL.1#2，pBitRate 均不超过 0.25%。</div>
+    <table>
+      <thead><tr><th>检查项</th><th>期望结果</th><th>实际结果</th></tr></thead>
+      <tbody><tr><td>平均位速率</td><td>#1 PASS</td><td>待填写</td></tr><tr><td>短时漂移</td><td>#2 PASS</td><td>待填写</td></tr></tbody>
+    </table>
+
+    <h2>失败处理与回滚</h2>
+    <p>恢复原始 PMIC 配置与基线镜像，保留报告、日志和测量数据，升级给时钟域负责人。</p>
+  </main>
+</body>
+</html>

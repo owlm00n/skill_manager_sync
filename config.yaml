@@ -11,7 +11,7 @@ presets:
   # 通用基础（所有 agent 建议激活）
   universal:
     description: "所有 agent 通用基础 skill"
-    skills: ["find-skills", "skill-creator", "hello-skill", "demo-test", "code-puller", "bug-rootcause", "cnblogs-publish"]
+    skills: ["find-skills", "skill-creator", "hello-skill", "demo-test", "code-puller", "bug-rootcause", "cnblogs-publish", "doc-studio"]
 
   # 调试工具
   debug-toolkit:
@@ -82,6 +82,7 @@ agents:
 # ── Skill 分组标签 ─────────────────────────
 
 tags:
+  doc-studio: ["documents", "writing"]
   bug-core: ["debug"]
   bug-workspace: ["debug"]
   log-analyzer: ["debug"]
