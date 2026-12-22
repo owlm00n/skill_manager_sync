@@ -79,6 +79,21 @@ F:\05_Code\<git_branch>\<repo_name>\
    - `repo_name` 取 repo_path 最后一段（如 `kernel/common` → `common`，但建议用 `kernel`）
    - 如果分支名含特殊字符，做安全替换（`/` → `_`）
 
+   **⚠️ 机械解析（强制）**：只要手上有 `cf_base_on_ver`/`Base On Version`（如 `UNC_LINUX_RLS_25B_W26.40.3`、`SPRDROID13_VND_MAIN_W25.25.5_P1`），**不要手工拼目录名**，必须先跑脚本把它解析成实际 git 分支名：
+
+   ```bash
+   python ~/.claude/skills/code-puller/scripts/resolve_branch_dir.py \
+     --repo <repo_path> --candidate "<cf_base_on_ver>" --target-root F:/05_Code
+   # stdout（可直接消费）:
+   #   branch=unc_linux_rls_25b
+   #   local_dir=F:\05_Code\unc_linux_rls_25b\powerfw
+   #   repo_name=powerfw
+   ```
+
+   脚本做的事：① 把 candidate 当分支名 `git ls-remote --heads` 验证；② 剥 `_Wxx.xx.x(_Px)?` 构建后缀重试（`UNC_LINUX_RLS_25B_W26.40.3 → unc_linux_rls_25b`）；③ 仍失败则用远程分支列表模糊匹配。输出 `branch=` 就是 `git clone -b` 和本地目录必须用的名字。
+   - 脚本解析失败（exit 1）→ 说明 SSH 不通或仓库路径错，**禁止退回手工猜目录名**
+   - **本地目录名 = 脚本输出的 `branch=`**，绝不用 `cf_base_on_ver` 原文（否则同分支会被重复拉成多份）
+
 ### 阶段 1：SSH 连接诊断
 
 **在尝试任何 git 操作前，先执行 Tier 1 快速诊断。** 详细诊断流程见 `references/diagnostic_guide.md`。
@@ -186,6 +201,7 @@ fi
 
 **如果目录已存在**：
 - 无本地修改 → `git fetch origin` + `git checkout <branch>` + `git reset --hard origin/<branch>`
+  - **⚠️ Windows + kernel 仓库必做收尾**：`reset --hard` 会清掉 skip-worktree 标志，而 kernel 树有 `aux` 保留名文件 + 13 组大小写碰撞文件（详见 `references/known_issues.md` §2/§4）。reset 之后**必须**重新补 `git update-index --skip-worktree <白名单文件>`，否则 `git status` 恒显 `M`。
 - 有本地修改 → **警告用户**，展示修改的文件列表，让用户决定：
   - `y` = 放弃本地修改，强制更新
   - `n` = 保留本地修改，不更新
@@ -317,3 +333,4 @@ Junction 创建后，项目内可以直接 `cd edk2` 访问代码，对 Git Bash
 | `references/gerrit_servers.md` | Gerrit 服务器配置（地址、端口、认证方式） |
 | `references/branch_guide.md` | 平台→软件版本→分支的查询指引 |
 | `scripts/create_shortcut.py` | 创建代码目录快捷方式到当前项目 |
+| `scripts/resolve_branch_dir.py` | 将 cf_base_on_ver 机械解析为实际 git 分支名，输出正确本地目录路径 |
