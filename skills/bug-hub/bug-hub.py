@@ -44,6 +44,9 @@ if not SKILLS_DIR.exists() and _PROJECT_SKILLS.exists():
 BUG_CORE_DIR = SKILLS_DIR / "bug-core"
 BUG_WORKSPACE_DIR = SKILLS_DIR / "bug-workspace"
 KEYWORD_VAULT_DIR = SKILLS_DIR / "keyword-vault"
+_LOCAL_KEYWORD_VAULT_DIR = _SCRIPT_DIR.parent / "keyword-vault"
+VAULT_SKILL_DIR = _LOCAL_KEYWORD_VAULT_DIR if _LOCAL_KEYWORD_VAULT_DIR.exists() else KEYWORD_VAULT_DIR
+VAULT_WEB_DIR = VAULT_SKILL_DIR / "web"
 LOG_ANALYZER_DIR = SKILLS_DIR / "log-analyzer"
 PROTOCOL_PARSER_DIR = SKILLS_DIR / "protocol-parser"
 PAGES_DIR = _SCRIPT_DIR / "pages"
@@ -54,7 +57,7 @@ PID_FILE = HUB_DIR / "bug-hub.pid"
 HUB_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Add skill dirs to path ───────────────────────────────────────────
-for d in [BUG_CORE_DIR, BUG_WORKSPACE_DIR, KEYWORD_VAULT_DIR,
+for d in [VAULT_SKILL_DIR, BUG_CORE_DIR, BUG_WORKSPACE_DIR, KEYWORD_VAULT_DIR,
           LOG_ANALYZER_DIR, PROTOCOL_PARSER_DIR,
           BUG_CORE_DIR / "mcp-server"]:
     if d.exists():
@@ -81,10 +84,10 @@ MODULES = [
     },
     {
         "id": "keyword-vault",
-        "name": "Keyword Vault",
-        "icon": "\U0001F511",
-        "desc": "Debug keyword management — CRUD by direction, role profiles, auto-learn",
-        "page": "keyword-vault.html",
+        "name": "Vault Workbench",
+        "icon": "\U0001F5C3",
+        "desc": "Unified keyword & prompt vault — directions, copy basket, log lab, role profiles",
+        "page": "vault.html",
         "status": "ready",
     },
     {
@@ -721,7 +724,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
@@ -730,9 +733,23 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
+
+    def _safe_path(self, base: Path, name: str):
+        """Resolve name under base, returning None if it escapes base.
+
+        Uses commonpath instead of Path.is_relative_to (added in 3.9).
+        """
+        try:
+            base_r = base.resolve()
+            target = (base_r / name).resolve()
+            if os.path.commonpath([str(base_r), str(target)]) != str(base_r):
+                return None
+            return target
+        except (ValueError, OSError):
+            return None
 
     def _serve_file(self, path, content_type=None):
         try:
@@ -754,10 +771,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
-        except FileNotFoundError:
+        except (FileNotFoundError, IsADirectoryError, PermissionError, OSError):
             self._json({"error": "page not found"}, 404)
 
     def _read_body(self):
@@ -766,6 +783,13 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return {}
         body = self.rfile.read(length)
         return json.loads(body)
+
+    def _same_origin(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        host = self.headers.get("Host", "")
+        return origin in ("http://" + host, "https://" + host)
 
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
@@ -790,6 +814,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return self._handle_kw_keywords()
         if p == "/api/keyword-vault/export":
             return self._handle_kw_export()
+
+        # ── unified vault API ──
+        if p.startswith("/api/vault/"):
+            route = p[len("/api/vault/"):]
+            qs = urllib.parse.parse_qs(u.query)
+            params = {k: v[0] for k, v in qs.items()}
+            try:
+                import vault_api
+                resp = vault_api.api_get(route, params)
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
+            if resp is None:
+                return self._json({"ok": False, "error": "not found"}, 404)
+            return self._json(resp)
 
         # ── bug-workspace path history ──
         if p == "/api/bug-workspace/paths":
@@ -818,16 +856,24 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return self._handle_pd_auth_artifact(parts[0], "/".join(parts[1:]))
             return self._json({"error": "invalid path, expected /api/pd-auth/artifact/<case_id>/<artifact_name>"}, 400)
 
+        # Serve the shared vault frontend directly from the keyword-vault skill.
+        if p == "/pages/vault.html":
+            return self._serve_file(VAULT_WEB_DIR / "vault.html")
+
         # Serve static pages
         if p.startswith("/pages/"):
             page_name = p[len("/pages/"):]
-            page_path = PAGES_DIR / page_name
+            page_path = self._safe_path(PAGES_DIR, page_name)
+            if page_path is None:
+                return self._json({"error": "forbidden"}, 403)
             return self._serve_file(page_path)
 
         # Serve generated report files from HUB_DIR
         if p.startswith("/reports/"):
             report_name = p[len("/reports/"):]
-            report_path = HUB_DIR / report_name
+            report_path = self._safe_path(HUB_DIR, report_name)
+            if report_path is None:
+                return self._json({"error": "forbidden"}, 403)
             return self._serve_file(report_path)
 
         return self._json({"error": "not found"}, 404)
@@ -859,6 +905,28 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return self._handle_kw_auto_learn()
         if p == "/api/keyword-vault/new-direction":
             return self._handle_kw_new_direction()
+        if p == "/api/keyword-vault/import-roles":
+            return self._handle_kw_import_roles()
+
+        # ── unified vault API ──
+        if p.startswith("/api/vault/"):
+            if not self._same_origin():
+                return self._json({"ok": False, "error": "cross-origin request blocked"}, 403)
+            try:
+                body = self._read_body()
+            except (ValueError, UnicodeDecodeError):
+                return self._json({"ok": False, "error": "invalid JSON body"}, 400)
+            if not isinstance(body, dict):
+                return self._json({"ok": False, "error": "invalid JSON body"}, 400)
+            route = p[len("/api/vault/"):]
+            try:
+                import vault_api
+                resp = vault_api.api_post(route, body)
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
+            if resp is None:
+                return self._json({"ok": False, "error": "not found"}, 404)
+            return self._json(resp)
 
         # ── log-analyzer API ──
         if p == "/api/log-analyzer/generate":
@@ -877,10 +945,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
     def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        # Same-origin pages never preflight; denying it stops cross-origin writes
+        # (add/delete/auto-learn) from a malicious page on this loopback port.
+        self.send_response(403)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     # ── API Handlers ──────────────────────────────────────────────
@@ -1094,6 +1162,16 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         try:
             from keyword_vault import add_direction
             result = add_direction(body.get("id", ""), body.get("name", ""))
+            if "error" in result:
+                return self._json({"ok": False, "error": result["error"]})
+            return self._json({"ok": True, "data": result})
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)})
+
+    def _handle_kw_import_roles(self):
+        try:
+            from keyword_vault import generate_directions_from_roles
+            result = generate_directions_from_roles()
             if "error" in result:
                 return self._json({"ok": False, "error": result["error"]})
             return self._json({"ok": True, "data": result})
@@ -1511,7 +1589,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", ct)
             self.send_header("Content-Length", str(len(encoded)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(encoded)
         except Exception as e:

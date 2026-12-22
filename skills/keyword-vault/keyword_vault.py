@@ -25,6 +25,7 @@
     }
 """
 
+import copy
 import json
 import re
 import sys
@@ -238,21 +239,23 @@ DEFAULT_VAULT = {
 # ============================================================
 
 def load_vault() -> dict:
-    """加载关键词库"""
+    """加载关键词库
+
+    注意：已有数据文件时不再回填 DEFAULT_VAULT 方向 —— 否则用户删除的
+    默认方向会在下次 load 时"复活"。
+    """
     if VAULT_FILE.exists():
         try:
             with open(VAULT_FILE, encoding="utf-8") as f:
                 vault = json.load(f)
-            # 合并默认方向（确保新方向被加入）
-            for key, val in DEFAULT_VAULT["directions"].items():
-                if key not in vault.get("directions", {}):
-                    vault.setdefault("directions", {})[key] = val
+            vault.setdefault("directions", {})
             vault.setdefault("global_ignore", DEFAULT_VAULT["global_ignore"])
             vault.setdefault("auto_learn_settings", DEFAULT_VAULT["auto_learn_settings"])
+            vault.setdefault("meta", {})
             return vault
         except (json.JSONDecodeError, IOError):
             pass
-    return DEFAULT_VAULT
+    return copy.deepcopy(DEFAULT_VAULT)
 
 
 def save_vault(vault: dict):
@@ -262,10 +265,22 @@ def save_vault(vault: dict):
         json.dump(vault, f, ensure_ascii=False, indent=2)
 
 
+def role_direction_ids() -> set:
+    """角色画像派生的方向 ID（config/<key>.yaml 对应 role_<key>）
+
+    不能靠前缀猜：role_swap 这类手工方向同样以 role_ 开头。
+    """
+    config_dir = SCRIPT_DIR / "config"
+    if not config_dir.exists():
+        return set()
+    return {f"role_{p.stem}" for p in config_dir.glob("*.yaml")}
+
+
 def list_directions(vault: dict = None) -> list:
     """列出所有问题方向"""
     if vault is None:
         vault = load_vault()
+    role_ids = role_direction_ids()
     result = []
     for key, info in vault["directions"].items():
         result.append({
@@ -274,6 +289,7 @@ def list_directions(vault: dict = None) -> list:
             "description": info.get("description", ""),
             "keyword_count": len(info["keywords"]) + len(info.get("auto_learned", [])),
             "usage_count": info.get("usage_count", 0),
+            "is_role_profile": key in role_ids,
         })
     return result
 
@@ -428,6 +444,77 @@ def remove_keyword(direction_id: str, keyword: str, vault: dict = None) -> dict:
             return {"status": "removed", "keyword": keyword, "direction": direction_id}
 
     return {"status": "not_found", "keyword": keyword, "direction": direction_id}
+
+
+def rename_keyword(direction_id: str, old_keyword: str, new_keyword: str, vault: dict = None) -> dict:
+    """重命名关键词（保持所在列表与位置不变）"""
+    if vault is None:
+        vault = load_vault()
+
+    if direction_id not in vault["directions"]:
+        return {"error": f"方向 '{direction_id}' 不存在"}
+
+    new_keyword = new_keyword.strip()
+    if not new_keyword:
+        return {"error": "新关键词不能为空"}
+
+    direction = vault["directions"][direction_id]
+    preset = direction["keywords"]
+    learned = direction.setdefault("auto_learned", [])
+    all_kw = list(preset) + list(learned)
+
+    if old_keyword not in all_kw:
+        return {"error": f"关键词 '{old_keyword}' 不存在"}
+
+    if new_keyword == old_keyword:
+        return {"status": "unchanged", "keyword": old_keyword, "direction": direction_id}
+
+    for k in all_kw:
+        if k == old_keyword:
+            continue
+        if k.lower() == new_keyword.lower():
+            return {"error": f"关键词 '{new_keyword}' 已存在（与 '{k}' 冲突）"}
+
+    found = False
+    for lst in (preset, learned):
+        if old_keyword in lst:
+            lst[lst.index(old_keyword)] = new_keyword
+            found = True
+    if found:
+        save_vault(vault)
+        return {"status": "renamed", "old": old_keyword, "new": new_keyword, "direction": direction_id}
+
+    return {"error": f"关键词 '{old_keyword}' 不存在"}
+
+
+def update_direction(direction_id: str, name: str = None, description: str = None, vault: dict = None) -> dict:
+    """更新方向名称/描述（不修改方向 ID 与关键词）"""
+    if vault is None:
+        vault = load_vault()
+
+    if direction_id not in vault["directions"]:
+        return {"error": f"方向 '{direction_id}' 不存在"}
+
+    direction = vault["directions"][direction_id]
+    changed = False
+
+    if name is not None:
+        name = name.strip()
+        if not name:
+            return {"error": "方向名称不能为空"}
+        if direction.get("name") != name:
+            direction["name"] = name
+            changed = True
+
+    if description is not None:
+        description = description.strip()
+        if direction.get("description", "") != description:
+            direction["description"] = description
+            changed = True
+
+    if changed:
+        save_vault(vault)
+    return {"status": "updated", "direction_id": direction_id}
 
 
 def remove_direction(direction_id: str, vault: dict = None) -> dict:
