@@ -75,6 +75,19 @@
       "profiles": [
         "style-category-6-001.md"
       ]
+    },
+    {
+      "id": "bagu-interview",
+      "name": "八股 / 面试问答",
+      "short": "八股",
+      "format": "Markdown",
+      "format_key": "md",
+      "description": "围绕面试问题组织的技术八股：面试问答、概念（术语 / 类比 / 定义 / 原理）、机制、代码与配置。",
+      "profiles": [
+        "style-bagu-interview.md"
+      ],
+      "sample": "samples/bagu-interview.md",
+      "sample_type": "markdown"
     }
   ]
 }
